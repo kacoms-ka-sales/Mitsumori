@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>見積支援ツール（勝ちライン/相場人月/プロンプト生成）v4.0</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>📊</text></svg>">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            min-width: 1400px;
+        }
+
+        header {
+            background: white;
+            padding: 25px 30px;
+            border-bottom: 3px solid #667eea;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        header h1 {
+            font-size: 24px;
+            color: #2c3e50;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        header h1::before {
+            content: "📊";
+            font-size: 28px;
+        }
+
+        header .warning {
+            font-size: 13px;
+            color: #e74c3c;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 20px;
+            padding: 20px;
+            min-height: calc(100vh - 180px);
+        }
+
+        .column {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            overflow-y: auto;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+        }
+
+        .step-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 15px;
+            padding: 10px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 8px;
+            color: white;
+            font-weight: 600;
+        }
+
+        .step-number {
+            background: white;
+            color: #667eea;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        .section {
+            margin-bottom: 24px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .section:last-child {
+            border-bottom: none;
+        }
+
+        .section-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #2c3e50;
+            margin-bottom: 16px;
+            padding-bottom: 10px;
+            border-bottom: 3px solid #667eea;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .collapsible {
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.3s;
+        }
+
+        .collapsible:hover {
+            color: #667eea;
+        }
+
+        .collapsible::after {
+            content: "▼";
+            font-size: 12px;
+            margin-left: auto;
+            transition: transform 0.3s;
+        }
+
+        .collapsible.collapsed::after {
+            transform: rotate(-90deg);
+        }
+
+        .collapsible-content {
+            max-height: 3000px;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+
+        .collapsible-content.hidden {
+            max-height: 0;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #555;
+            margin-bottom: 6px;
+        }
+
+        label.required::after {
+            content: "*";
+            color: #e74c3c;
+            margin-left: 4px;
+        }
+
+        .tooltip {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            background: #667eea;
+            color: white;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 16px;
+            font-size: 11px;
+            cursor: help;
+            margin-left: 5px;
+            position: relative;
+        }
+
+        .tooltip::after {
+            content: attr(data-tip);
+            position: absolute;
+            bottom: 125%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #333;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            z-index: 1000;
+            font-weight: normal;
+        }
+
+        .tooltip:hover::after {
+            opacity: 1;
+        }
+
+        input[type="number"],
+        input[type="text"],
+        select,
+        textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 13px;
+            transition: all 0.3s;
+            font-family: inherit;
+        }
+
+        input:focus,
+        select:focus,
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        input::placeholder,
+        textarea::placeholder {
+            color: #999;
+            font-style: italic;
+        }
+
+        input[type="checkbox"] {
+            margin-right: 8px;
+            transform: scale(1.2);
+            cursor: pointer;
+        }
+
+        .checkbox-label {
+            display: inline;
+            font-weight: normal;
+            cursor: pointer;
+        }
+
+        button {
+            padding: 12px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(102, 126, 234, 0.4);
+        }
+
+        button.secondary {
+            background: linear-gradient(135deg, #95a5a6 0%, #7f8c8d 100%);
+        }
+
+        button.success {
+            background: linear-gradient(135deg, #27ae60 0%, #229954 100%);
+        }
+
+        button.danger {
+            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .role-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-size: 12px;
+        }
+
+        .role-table th,
+        .role-table td {
+            padding: 8px;
+            text-align: left;
+            border: 1px solid #e0e0e0;
+        }
+
+        .role-table th {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: 600;
+        }
+
+        .role-table input {
+            padding: 6px 8px;
+            font-size: 12px;
+        }
+
+        .info-box {
+            background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
+            padding: 14px;
+            border-radius: 8px;
+            margin-top: 12px;
+            font-size: 13px;
+            border-left: 5px solid #2196f3;
+        }
+
+        .competitor-row {
+            background: #f8f9fa;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 10px;
+            border: 1px solid #e0e0e0;
+        }
+
+        .competitor-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .competitor-number {
+            background: #667eea;
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 12px;
+        }
+
+        .remove-competitor {
+            background: #e74c3c;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 4px 8px;
+            font-size: 11px;
+            cursor: pointer;
+            margin-left: auto;
+        }
+
+        .add-competitor-btn {
+            width: 100%;
+            padding: 10px;
+            background: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            margin-top: 10px;
+        }
+
+        .csv-upload-area {
+            border: 3px dashed #667eea;
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            background: #f8f9ff;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-bottom: 12px;
+        }
+
+        .csv-upload-area:hover {
+            background: #eef1ff;
+        }
+
+        .csv-upload-icon {
+            font-size: 48px;
+        }
+
+        .csv-preview {
+            background: #f8f9fa;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            padding: 12px;
+            margin-top: 12px;
+            display: none;
+        }
+
+        .csv-preview.show {
+            display: block;
+        }
+
+        .csv-preview-content {
+            font-size: 11px;
+            font-family: 'Courier New', monospace;
+            white-space: pre-wrap;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+
+        .result-box {
+            background: linear-gradient(135deg, #f8f9ff 0%, #eef1ff 100%);
+            padding: 16px;
+            border-radius: 10px;
+            margin-top: 12px;
+            border-left: 5px solid #667eea;
+        }
+
+        .result-item {
+            font-size: 14px;
+            margin: 10px 0;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .result-item .value {
+            color: #27ae60;
+            font-weight: 700;
+            font-size: 16px;
+        }
+
+        .highlight {
+            background: linear-gradient(135deg, #fff3cd 0%, #ffe8a1 100%);
+            padding: 14px;
+            border-radius: 8px;
+            margin-top: 12px;
+            font-size: 14px;
+            border-left: 5px solid #f39c12;
+        }
+
+        .slider-container input[type="range"] {
+            width: 100%;
+            margin: 15px 0;
+            height: 8px;
+            border-radius: 5px;
+            background: #e0e0e0;
+            -webkit-appearance: none;
+        }
+
+        .slider-container input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+        }
+
+        .slider-value {
+            text-align: center;
+            font-size: 24px;
+            font-weight: 700;
+            color: #667eea;
+            margin: 12px 0;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 6px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #27ae60, #2ecc71);
+            transition: width 0.5s ease;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            margin-top: 12px;
+        }
+
+        table th,
+        table td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        table th {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: 600;
+        }
+
+        .copy-summary {
+            background: #e8f5e9;
+            padding: 14px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-family: 'Courier New', monospace;
+            white-space: pre-wrap;
+            margin-top: 12px;
+            border: 2px solid #c8e6c9;
+            line-height: 1.6;
+        }
+
+        .status-message {
+            padding: 10px 14px;
+            border-radius: 8px;
+            margin-top: 12px;
+            font-size: 13px;
+            display: none;
+        }
+
+        .status-message.success,
+        .status-message.error {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-message.success {
+            background: #d4edda;
+            color: #155724;
+            border: 2px solid #c3e6cb;
+        }
+
+        .status-message.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 2px solid #f5c6cb;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+
+        .modal.show {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            max-width: 900px;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 3px solid #667eea;
+        }
+
+        .modal-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #2c3e50;
+        }
+
+        .close-modal {
+            background: none;
+            border: none;
+            font-size: 28px;
+            color: #999;
+            cursor: pointer;
+            padding: 0;
+            box-shadow: none;
+        }
+
+        .coeff-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+
+        .coeff-table th,
+        .coeff-table td {
+            padding: 10px;
+            text-align: center;
+            border: 1px solid #e0e0e0;
+        }
+
+        .coeff-table th {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .coeff-table input,
+        .coeff-table select {
+            width: 80px;
+            padding: 6px;
+            text-align: center;
+        }
+
+        .coeff-category {
+            background: #f8f9ff;
+            font-weight: 600;
+            color: #667eea;
+            text-align: left !important;
+        }
+
+        footer {
+            background: white;
+            padding: 20px 30px;
+            text-align: center;
+            border-top: 3px solid #667eea;
+            font-size: 12px;
+            color: #777;
+        }
+    </style>
+/* モーダルのスタイル */
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 10000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background-color: rgba(0,0,0,0.6);
+}
+
+.modal-content {
+    background-color: #fefefe;
+    margin: 3% auto;
+    padding: 0;
+    border: 1px solid #888;
+    width: 90%;
+    max-width: 1200px;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    animation: modalSlideIn 0.3s ease-out;
+}
+
+@keyframes modalSlideIn {
+    from {
+        transform: translateY(-50px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.modal-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 20px 30px;
+    border-radius: 12px 12px 0 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.modal-header h2 {
+    margin: 0;
+    font-size: 22px;
+}
+
+.modal-body {
+    padding: 30px;
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.modal-body h3 {
+    margin-top: 30px;
+    margin-bottom: 15px;
+    color: #667eea;
+    font-size: 18px;
+    border-bottom: 2px solid #667eea;
+    padding-bottom: 8px;
+}
+
+.modal-body h3:first-child {
+    margin-top: 0;
+}
+
+.coeff-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 20px;
+    background: white;
+}
+
+.coeff-table th {
+    background: #f8f9fa;
+    color: #495057;
+    padding: 12px;
+    text-align: left;
+    font-weight: 600;
+    border: 1px solid #dee2e6;
+}
+
+.coeff-table td {
+    padding: 10px;
+    border: 1px solid #dee2e6;
+}
+
+.coeff-table input[type="number"],
+.coeff-table select {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+.coeff-table input[type="number"]:focus,
+.coeff-table select:focus {
+    outline: none;
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.modal-footer {
+    background: #f8f9fa;
+    padding: 20px 30px;
+    border-radius: 0 0 12px 12px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 15px;
+}
+
+.modal-footer button {
+    padding: 12px 24px;
+    border: none;
+    border-radius: 6px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+}
+
+.btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+
+.btn-secondary {
+    background: #6c757d;
+    color: white;
+}
+
+.btn-secondary:hover {
+    background: #5a6268;
+}
+
+.close {
+    color: white;
+    font-size: 32px;
+    font-weight: bold;
+    line-height: 1;
+    cursor: pointer;
+    transition: color 0.2s;
+}
+
+.close:hover,
+.close:focus {
+    color: #f0f0f0;
+}
+</head>
+<body>
+    <header>
+        <h1>見積支援ツール v4.0 - 現場フィードバック対応版</h1>
+        <div class="warning">⚠️ 機密情報は貼り付けないでください。すべてローカル処理されます。</div>
+    </header>
+
+    <div class="container">
+        <!-- 左カラム：スコープ入力 -->
+        <div class="column">
+            <div class="step-indicator">
+                <div class="step-number">1</div>
+                <div>スコープ入力</div>
+            </div>
+
+            <div class="section">
+                <div class="section-title collapsible">📱 画面数（難易度別・5段階）</div>
+                <div class="collapsible-content">
+                    <div class="form-group">
+                        <label class="required">Lv1: 超簡単<span class="tooltip" data-tip="静的表示のみ">?</span></label>
+                        <input type="number" id="screenLv1" value="0" min="0" placeholder="例: 2">
+                    </div>
+                    <div class="form-group">
+                        <label class="required">Lv2: 簡単<span class="tooltip" data-tip="単純なCRUD">?</span></label>
+                        <input type="number" id="screenLv2" value="0" min="0" placeholder="例: 3">
+                    </div>
+                    <div class="form-group">
+                        <label class="required">Lv3: 標準<span class="tooltip" data-tip="検索・入力フォーム">?</span></label>
+                        <input type="number" id="screenLv3" value="5" min="0" placeholder="例: 5">
+                    </div>
+                    <div class="form-group">
+                        <label class="required">Lv4: 複雑<span class="tooltip" data-tip="複数テーブル連携">?</span></label>
+                        <input type="number" id="screenLv4" value="2" min="0" placeholder="例: 2">
+                    </div>
+                    <div class="form-group">
+                        <label class="required">Lv5: 超複雑<span class="tooltip" data-tip="高度なロジック">?</span></label>
+                        <input type="number" id="screenLv5" value="0" min="0" placeholder="例: 1">
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title collapsible">🔌 連携・出力</div>
+                <div class="collapsible-content">
+                    <div class="form-group">
+                        <label>外部IF本数</label>
+                        <input type="number" id="ifCount" value="3" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>帳票本数</label>
+                        <input type="number" id="reportCount" value="5" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>バッチ本数</label>
+                        <input type="number" id="batchCount" value="2" min="0">
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title collapsible">⚙️ 追加要件</div>
+                <div class="collapsible-content">
+                    <div class="form-group">
+                        <label>移行規模</label>
+                        <select id="migrationSize">
+                            <option value="none">なし</option>
+                            <option value="small">小規模</option>
+                            <option value="medium" selected>中規模</option>
+                            <option value="large">大規模</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>権限複雑度</label>
+                        <select id="authComplexity">
+                            <option value="simple">シンプル</option>
+                            <option value="complex" selected>複雑</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="performance"><span class="checkbox-label">性能要件あり</span></label>
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="securityReview"><span class="checkbox-label">セキュリティ審査あり</span></label>
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="auditTrace" checked><span class="checkbox-label">監査ログ/証跡あり</span></label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title collapsible">📊 不確実性</div>
+                <div class="collapsible-content">
+                    <div class="form-group">
+                        <label>要件確度（1:低 〜 5:高）</label>
+                        <input type="number" id="reqClarity" value="3" min="1" max="5">
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">👥 役割別アサインメント & 単価</div>
+                <table class="role-table">
+                    <thead>
+                        <tr>
+                            <th>役割</th>
+                            <th>単価(円/月)</th>
+                            <th>PM工数(%)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>PM</td>
+                            <td><input type="number" id="pmCost" value="1200000" min="0" step="10000"></td>
+                            <td><input type="number" id="pmMgmtRatio" value="10" min="0" max="100"></td>
+                        </tr>
+                        <tr>
+                            <td>PL</td>
+                            <td><input type="number" id="plCost" value="1000000" min="0" step="10000"></td>
+                            <td><input type="number" id="plMgmtRatio" value="5" min="0" max="100"></td>
+                        </tr>
+                        <tr>
+                            <td>SE</td>
+                            <td><input type="number" id="seCost" value="800000" min="0" step="10000"></td>
+                            <td>-</td>
+                        </tr>
+                        <tr>
+                            <td>PG</td>
+                            <td><input type="number" id="pgCost" value="600000" min="0" step="10000"></td>
+                            <td>-</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="info-box">
+                    <strong>💡 管理工数の計算式:</strong><br>
+                    PM工数 = 開発工数合計 × PM工数(%)<br>
+                    PL工数 = 開発工数合計 × PL工数(%)<br>
+                    <small>※ 開発工数合計にはSE・PGの作業工数が含まれます</small>
+                </div>
+                <button onclick="openCoeffModal()" class="secondary" style="width: 100%; margin-top: 10px;">
+                    ⚙️ 工数係数 & アサイン設定
+                </button>
+            </div>
+            <div class="section">
+                <div class="section-title">👥 役割別設定（作業比率 & 単価）</div>
+                <div class="info-box" style="margin-bottom: 15px;">
+                    <strong>💡 設定のポイント:</strong><br>
+                    • 作業比率：各役割が開発作業に参加する比率（PM/PLも開発可能）<br>
+                    • 管理比率：PM/PLの管理工数（開発工数に対する%）<br>
+                    • 単価：各役割の月額単価
+                </div>
+                
+                <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px;">
+                    <tr style="background: #f8f9fa;">
+                        <th style="padding: 10px; border: 1px solid #ddd;">役割</th>
+                        <th style="padding: 10px; border: 1px solid #ddd;">作業比率(%)</th>
+                        <th style="padding: 10px; border: 1px solid #ddd;">管理比率(%)</th>
+                        <th style="padding: 10px; border: 1px solid #ddd;">単価(円/月)</th>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px; border: 1px solid #ddd;"><strong>PM</strong></td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">
+                            <input type="number" id="pmDevRatio" value="0" min="0" max="100" step="1" 
+                                   style="width: 100%; padding: 6px;" onchange="updateRoleSettings()">
+                        </td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">
+                            <input type="number" id="pmMgmtRatio" value="20" min="0" max="100" step="1" 
+                                   style="width: 100%; padding: 6px;" onchange="updateRoleSettings()">
+                        </td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">
+                            <input type="number" id="pmCost" value="1200000" step="10000" 
+                                   style="width: 100%; padding: 6px;" onchange="updateRoleSettings()">
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px; border: 1px solid #ddd;"><strong>PL</strong></td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">
+                            <input type="number" id="plDevRatio" value="10" min="0" max="100" step="1" 
+                                   style="width: 100%; padding: 6px;" onchange="updateRoleSettings()">
+                        </td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">
+                            <input type="number" id="plMgmtRatio" value="15" min="0" max="100" step="1" 
+                                   style="width: 100%; padding: 6px;" onchange="updateRoleSettings()">
+                        </td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">
+                            <input type="number" id="plCost" value="1000000" step="10000" 
+                                   style="width: 100%; padding: 6px;" onchange="updateRoleSettings()">
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px; border: 1px solid #ddd;"><strong>SE</strong></td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">
+                            <input type="number" id="seDevRatio" value="50" min="0" max="100" step="1" 
+                                   style="width: 100%; padding: 6px;" onchange="updateRoleSettings()">
+                        </td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">-</td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">
+                            <input type="number" id="seCost" value="800000" step="10000" 
+                                   style="width: 100%; padding: 6px;" onchange="updateRoleSettings()">
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px; border: 1px solid #ddd;"><strong>PG</strong></td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">
+                            <input type="number" id="pgDevRatio" value="40" min="0" max="100" step="1" 
+                                   style="width: 100%; padding: 6px;" onchange="updateRoleSettings()">
+                        </td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">-</td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">
+                            <input type="number" id="pgCost" value="600000" step="10000" 
+                                   style="width: 100%; padding: 6px;" onchange="updateRoleSettings()">
+                        </td>
+                    </tr>
+                    <tr style="background: #f0f0f0; font-weight: bold;">
+                        <td style="padding: 10px; border: 1px solid #ddd;">合計</td>
+                        <td style="padding: 10px; border: 1px solid #ddd;" id="totalDevRatio">100%</td>
+                        <td style="padding: 10px; border: 1px solid #ddd;">-</td>
+                        <td style="padding: 10px; border: 1px solid #ddd;" id="avgCost">¥800,000</td>
+                    </tr>
+                </table>
+                
+                <div id="ratioWarning" class="warning-box" style="display: none; background: #fff3cd; padding: 10px; border-radius: 6px; border: 1px solid #ffc107; margin-top: 10px;">
+                    ⚠️ 作業比率の合計が100%ではありません
+                </div>
+                
+                <div class="info-box" style="margin-top: 10px;">
+                    <strong>📊 計算方法:</strong><br>
+                    • 開発工数 = 各タスクの工数合計<br>
+                    • PM管理工数 = 開発工数 × PM管理比率%<br>
+                    • PL管理工数 = 開発工数 × PL管理比率%<br>
+                    • 合計工数 = 開発工数 + PM管理工数 + PL管理工数<br>
+                    • 原価 = (各役割の工数 × 各単価) の合計
+                </div>
+            </div>
+            
+            <button onclick="calculate()" class="success" style="width: 100%; margin-top: 10px; font-size: 16px;">
+                🚀 計算実行
+            </button>
+            <div class="loading" id="loadingIndicator">
+                <div class="spinner"></div>
+                <div>計算中...</div>
+            </div>
+        </div>
+
+        <!-- 中央カラム：案件条件 -->
+        <div class="column">
+            <div class="step-indicator">
+                <div class="step-number">2</div>
+                <div>案件条件 & データ入力</div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">🏢 案件条件</div>
+                <div class="form-group">
+                    <label class="required">業種</label>
+                    <input type="text" id="industry" value="金融" placeholder="例: 金融、製造">
+                </div>
+                <div class="form-group">
+                    <label class="required">想定期間（月）</label>
+                    <input type="number" id="months" value="6" min="1">
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">🎯 競合情報（複数社設定可能）</div>
+                <div id="competitorsContainer"></div>
+                <button class="add-competitor-btn" onclick="addCompetitor()">➕ 競合を追加</button>
+            </div>
+
+            <div class="section">
+                <div class="section-title">📄 過去案件CSV</div>
+                <div class="csv-upload-area" onclick="document.getElementById('csvFile').click();">
+                    <div class="csv-upload-icon">📊</div>
+                    <div>CSVファイルをアップロード</div>
+                </div>
+                <div class="csv-preview" id="csvPreview">
+                    <div class="csv-preview-content" id="csvPreviewContent"></div>
+                </div>
+                <textarea id="csvInput" rows="6" placeholder="CSVデータを貼り付け" style="width: 100%; margin-top: 10px;"></textarea>
+                <div class="button-group">
+                    <button onclick="loadCsvFile()">📁 ファイル</button>
+                    <button onclick="saveCsv()" class="secondary">💾 保存</button>
+                    <button onclick="loadCsv()" class="secondary">📂 復元</button>
+                </div>
+                <input type="file" id="csvFile" accept=".csv" style="display: none;" onchange="handleFileSelect(event)">
+                <div id="csvStatus" class="status-message"></div>
+            </div>
+
+            <div class="section">
+                <div class="section-title collapsible">📝 要件メモ</div>
+                <div class="collapsible-content">
+                    <textarea id="requirementMemo" rows="5" style="width: 100%;"></textarea>
+                </div>
+            </div>
+        </div>
+            <div class="section">
+                <div class="section-title">🤖 プロンプト生成</div>
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <button onclick="generatePromptA()" class="secondary" style="width: 100%;">
+                        A) 要件→入力推定（JSON返却）
+                    </button>
+                    <button onclick="generatePromptB()" class="secondary" style="width: 100%;">
+                        B) 相場人月＆係数レビュー
+                    </button>
+                    <button onclick="generatePromptC()" class="secondary" style="width: 100%;">
+                        C) 上長向けサマリ
+                    </button>
+                </div>
+                <textarea id="promptOutput" readonly style="width: 100%; min-height: 200px; margin-top: 10px; font-family: monospace; font-size: 12px; padding: 10px; border: 1px solid #ddd; border-radius: 6px; background: #f8f9fa;"></textarea>
+                <button onclick="copyPrompt()" class="success" style="width: 100%; margin-top: 8px;">
+                    📋 プロンプトをコピー
+                </button>
+            </div>
+
+        <!-- 右カラム：結果表示 -->
+        <div class="column">
+            <div class="step-indicator">
+                <div class="step-number">3</div>
+                <div>結果 & 分析</div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">📊 工数内訳 & 原価</div>
+                <div class="result-box">
+                    <div class="result-item">
+                        <strong>開発工数（SE+PG）:</strong>
+                        <span class="value" id="devPm">-</span>
+                    </div>
+                    <div class="result-item">
+                        <strong>PM工数:</strong>
+                        <span class="value" id="pmPm">-</span>
+                    </div>
+                    <div class="result-item">
+                        <strong>PL工数:</strong>
+                        <span class="value" id="plPm">-</span>
+                    </div>
+                    <div class="result-item" style="border-top: 2px solid #e0e0e0; margin-top: 10px; padding-top: 10px;">
+                        <strong>合計工数:</strong>
+                        <span class="value" id="totalPm">-</span>
+                    </div>
+                    <div class="result-item" style="border-top: 2px solid #e0e0e0; margin-top: 10px; padding-top: 10px;">
+                        <strong>推定原価:</strong>
+                        <span class="value" id="estimatedCost" style="color: #e74c3c;">-</span>
+                    </div>
+                </div>
+                <div class="info-box" id="roleBreakdown" style="display: none;">
+                    <strong>👥 役割別内訳:</strong><br>
+                    <div id="roleBreakdownContent"></div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">🎯 勝ちライン</div>
+                <div class="result-box">
+                    <div class="result-item">
+                        <strong>勝ちライン（P50）:</strong>
+                        <span class="value" id="winLineP50">-</span>
+                    </div>
+                    <div class="result-item">
+                        <strong>勝ちライン（P70）:</strong>
+                        <span class="value" id="winLineP70">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">💲 価格シミュレーション</div>
+                <div class="slider-container">
+                    <label style="font-weight: 600; color: #667eea;">自社提案価格（円）</label>
+                    <input type="range" id="priceSlider" min="1000000" max="20000000" step="100000" value="5000000">
+                    <div class="slider-value" id="sliderValue">¥5,000,000</div>
+                </div>
+                <div class="result-box">
+                    <div class="result-item">
+                        <strong>勝率:</strong>
+                        <span class="value" id="winRate">-</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="winRateProgress" style="width: 0%;"></div>
+                    </div>
+                    <div class="result-item">
+                        <strong>粗利:</strong>
+                        <span class="value" id="grossProfit">-</span>
+                    </div>
+                </div>
+                <div class="highlight">
+                    <strong>💡 推奨価格:</strong> <span id="recommendedPrice">-</span>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">📋 コピペ用サマリ</div>
+                <div class="copy-summary" id="copySummary">計算実行後に表示されます</div>
+                <button onclick="copySummary()" style="width: 100%; margin-top: 8px;">📋 コピー</button>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        ⚠️ 本ツールは推定値です。最終見積はレビューのうえ判断してください。 | 
+        <span id="dataTimestamp"></span> | 
+        Version 4.0 - 現場フィードバック対応版
+    </footer>
+
+    <!-- 係数編集モーダルは長いため省略 -->
+
+    <script src="script.js"></script>
+<!-- 係数編集モーダル -->
+<div id="coeffModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>⚙️ 工数係数 & アサイン設定</h2>
+            <span class="close" onclick="closeCoeffModal()">&times;</span>
+        </div>
+        
+        <div class="modal-body">
+            <h3>📱 画面開発係数（1画面あたりの人月）</h3>
+            <table class="coeff-table">
+                <tr>
+                    <th>難易度</th>
+                    <th>Min</th>
+                    <th>Typical</th>
+                    <th>Max</th>
+                    <th>担当役割</th>
+                </tr>
+                <tr>
+                    <td>Lv1 超簡単</td>
+                    <td><input type="number" id="screen_lv1_min" step="0.01" /></td>
+                    <td><input type="number" id="screen_lv1_typical" step="0.01" /></td>
+                    <td><input type="number" id="screen_lv1_max" step="0.01" /></td>
+                    <td>
+                        <select id="screen_lv1_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td>Lv2 簡単</td>
+                    <td><input type="number" id="screen_lv2_min" step="0.01" /></td>
+                    <td><input type="number" id="screen_lv2_typical" step="0.01" /></td>
+                    <td><input type="number" id="screen_lv2_max" step="0.01" /></td>
+                    <td>
+                        <select id="screen_lv2_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td>Lv3 標準</td>
+                    <td><input type="number" id="screen_lv3_min" step="0.01" /></td>
+                    <td><input type="number" id="screen_lv3_typical" step="0.01" /></td>
+                    <td><input type="number" id="screen_lv3_max" step="0.01" /></td>
+                    <td>
+                        <select id="screen_lv3_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td>Lv4 複雑</td>
+                    <td><input type="number" id="screen_lv4_min" step="0.01" /></td>
+                    <td><input type="number" id="screen_lv4_typical" step="0.01" /></td>
+                    <td><input type="number" id="screen_lv4_max" step="0.01" /></td>
+                    <td>
+                        <select id="screen_lv4_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td>Lv5 超複雑</td>
+                    <td><input type="number" id="screen_lv5_min" step="0.01" /></td>
+                    <td><input type="number" id="screen_lv5_typical" step="0.01" /></td>
+                    <td><input type="number" id="screen_lv5_max" step="0.01" /></td>
+                    <td>
+                        <select id="screen_lv5_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+
+            <h3>🔗 外部IF係数（1本あたりの人月）</h3>
+            <table class="coeff-table">
+                <tr>
+                    <th>項目</th>
+                    <th>Min</th>
+                    <th>Typical</th>
+                    <th>Max</th>
+                    <th>担当役割</th>
+                </tr>
+                <tr>
+                    <td>外部IF</td>
+                    <td><input type="number" id="if_min" step="0.01" /></td>
+                    <td><input type="number" id="if_typical" step="0.01" /></td>
+                    <td><input type="number" id="if_max" step="0.01" /></td>
+                    <td>
+                        <select id="if_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+
+            <h3>📄 帳票係数（1本あたりの人月）</h3>
+            <table class="coeff-table">
+                <tr>
+                    <th>項目</th>
+                    <th>Min</th>
+                    <th>Typical</th>
+                    <th>Max</th>
+                    <th>担当役割</th>
+                </tr>
+                <tr>
+                    <td>帳票</td>
+                    <td><input type="number" id="report_min" step="0.01" /></td>
+                    <td><input type="number" id="report_typical" step="0.01" /></td>
+                    <td><input type="number" id="report_max" step="0.01" /></td>
+                    <td>
+                        <select id="report_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+
+            <h3>⚙️ バッチ係数（1本あたりの人月）</h3>
+            <table class="coeff-table">
+                <tr>
+                    <th>項目</th>
+                    <th>Min</th>
+                    <th>Typical</th>
+                    <th>Max</th>
+                    <th>担当役割</th>
+                </tr>
+                <tr>
+                    <td>バッチ</td>
+                    <td><input type="number" id="batch_min" step="0.01" /></td>
+                    <td><input type="number" id="batch_typical" step="0.01" /></td>
+                    <td><input type="number" id="batch_max" step="0.01" /></td>
+                    <td>
+                        <select id="batch_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+
+            <h3>📦 データ移行係数（人月）</h3>
+            <table class="coeff-table">
+                <tr>
+                    <th>規模</th>
+                    <th>Min</th>
+                    <th>Typical</th>
+                    <th>Max</th>
+                    <th>担当役割</th>
+                </tr>
+                <tr>
+                    <td>小規模</td>
+                    <td><input type="number" id="migration_small_min" step="0.1" /></td>
+                    <td><input type="number" id="migration_small_typical" step="0.1" /></td>
+                    <td><input type="number" id="migration_small_max" step="0.1" /></td>
+                    <td>
+                        <select id="migration_small_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td>中規模</td>
+                    <td><input type="number" id="migration_medium_min" step="0.1" /></td>
+                    <td><input type="number" id="migration_medium_typical" step="0.1" /></td>
+                    <td><input type="number" id="migration_medium_max" step="0.1" /></td>
+                    <td>
+                        <select id="migration_medium_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td>大規模</td>
+                    <td><input type="number" id="migration_large_min" step="0.1" /></td>
+                    <td><input type="number" id="migration_large_typical" step="0.1" /></td>
+                    <td><input type="number" id="migration_large_max" step="0.1" /></td>
+                    <td>
+                        <select id="migration_large_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+
+            <h3>🔐 追加要件係数（人月）</h3>
+            <table class="coeff-table">
+                <tr>
+                    <th>項目</th>
+                    <th>Min</th>
+                    <th>Typical</th>
+                    <th>Max</th>
+                    <th>担当役割</th>
+                </tr>
+                <tr>
+                    <td>権限管理</td>
+                    <td><input type="number" id="auth_min" step="0.1" /></td>
+                    <td><input type="number" id="auth_typical" step="0.1" /></td>
+                    <td><input type="number" id="auth_max" step="0.1" /></td>
+                    <td>
+                        <select id="auth_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td>性能最適化</td>
+                    <td><input type="number" id="performance_min" step="0.1" /></td>
+                    <td><input type="number" id="performance_typical" step="0.1" /></td>
+                    <td><input type="number" id="performance_max" step="0.1" /></td>
+                    <td>
+                        <select id="performance_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td>セキュリティレビュー</td>
+                    <td><input type="number" id="security_min" step="0.1" /></td>
+                    <td><input type="number" id="security_typical" step="0.1" /></td>
+                    <td><input type="number" id="security_max" step="0.1" /></td>
+                    <td>
+                        <select id="security_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td>監査証跡</td>
+                    <td><input type="number" id="audit_min" step="0.1" /></td>
+                    <td><input type="number" id="audit_typical" step="0.1" /></td>
+                    <td><input type="number" id="audit_max" step="0.1" /></td>
+                    <td>
+                        <select id="audit_role">
+                            <option value="PG">PG</option>
+                            <option value="SE">SE</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+        </div>
+        
+        <div class="modal-footer">
+            <button onclick="resetCoefficients()" class="btn-secondary">デフォルトに戻す</button>
+            <button onclick="saveCoefficients()" class="btn-primary">保存して適用</button>
+        </div>
+    </div>
+</div>
+</body>
+</html>
